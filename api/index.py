@@ -2,6 +2,8 @@ import hashlib
 import hmac
 import os
 import secrets
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 from flask import Flask, abort, jsonify, redirect, render_template, request, session, url_for
 from supabase import create_client
@@ -72,6 +74,22 @@ def get_csrf_token():
 
 
 app.jinja_env.globals["csrf_token"] = get_csrf_token
+
+
+def inbox_timestamp(value):
+    if not value:
+        return ""
+    try:
+        timestamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except (AttributeError, TypeError, ValueError):
+        return str(value)
+
+    if timestamp.tzinfo is None:
+        timestamp = timestamp.replace(tzinfo=timezone.utc)
+    return timestamp.astimezone(ZoneInfo("Asia/Manila")).strftime("%b %d, %Y · %I:%M %p")
+
+
+app.jinja_env.filters["inbox_timestamp"] = inbox_timestamp
 
 
 def validate_csrf():

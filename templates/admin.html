@@ -6,12 +6,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
-<body>
-    <div class="container">
+<body class="admin-page">
+    <main class="container admin-container">
         <div class="admin-header">
-            <div class="admin-title-block">
-                <h1 class="centered-title">Inbox</h1>
-            </div>
+            <h1>Inbox</h1>
 
             <form method="post" action="{{ url_for('admin_logout') }}" class="admin-actions">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -23,19 +21,18 @@
         <p class="error-message">{{ error }}</p>
         {% endif %}
 
-        <div class="message-list">
+        <section class="message-list" aria-label="Messages">
             {% if messages %}
                 {% for msg in messages %}
                 <div class="message-item">
-                    <p>{{ msg.get('content', 'No message') }}</p>
+                    <time class="message-meta" datetime="{{ msg.get('created_at', '') }}">{{ msg.get('created_at', '')|inbox_timestamp }}</time>
+                    <p class="message-content">{{ msg.get('content', '') }}</p>
                 </div>
                 {% endfor %}
             {% else %}
-                <p class="no-messages">No messages yet. Send one to test.</p>
+                <p class="no-messages">No messages.</p>
             {% endif %}
-        </div>
-
-        <a href="/" class="back-link">Back to Home</a>
-    </div>
+        </section>
+    </main>
 </body>
 </html>

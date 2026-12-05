@@ -199,43 +199,77 @@ button:disabled {
 }
 
 .admin-header {
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
-    align-items: start;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
     gap: 1rem;
-    margin-bottom: 1rem;
+    padding-bottom: 1.25rem;
+    margin-bottom: 1.25rem;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.12);
 }
 
-.admin-title-block {
-    grid-column: 2;
-    text-align: center;
+.admin-page {
+    align-items: flex-start;
+    padding: clamp(1rem, 4vw, 3rem);
+}
+
+.admin-page::before {
+    display: none;
+}
+
+.admin-container {
+    width: min(100%, 900px);
+    margin: 0 auto;
+    padding: clamp(1.25rem, 4vw, 2.5rem);
+    border-color: rgba(255, 255, 255, 0.8);
+    background: rgba(255, 255, 255, 0.84);
+    box-shadow: 0 18px 48px rgba(15, 23, 42, 0.12);
+}
+
+.admin-header h1 {
+    margin: 0;
 }
 
 .admin-actions {
-    grid-column: 3;
-    justify-self: end;
+    margin: 0;
 }
 
 .message-list {
     display: grid;
-    gap: 0.9rem;
-    margin: 1rem 0 1.25rem;
-    max-height: 60vh;
-    overflow-y: auto;
+    gap: 0.75rem;
 }
 
 .message-item,
 .no-messages {
-    background: rgba(255, 255, 255, 0.68);
+    background: rgba(255, 255, 255, 0.88);
+    border: 1px solid rgba(15, 23, 42, 0.08);
     word-break: break-word;
 }
 
-.message-item p + .message-meta {
-    margin-top: 0.7rem;
+.message-item {
+    display: grid;
+    grid-template-columns: minmax(130px, 170px) minmax(0, 1fr);
+    align-items: start;
+    gap: 1rem;
+    padding: 1.1rem 1.25rem;
 }
 
 .message-meta {
     font-size: 0.82rem;
+    line-height: 1.5;
+    padding-top: 0.1rem;
+    white-space: nowrap;
+}
+
+.message-content {
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.no-messages {
+    color: var(--muted);
+    text-align: center;
 }
 
 .back-link {
@@ -257,6 +291,14 @@ button:disabled {
         width: 100%;
     }
 
+    .admin-page {
+        align-items: flex-start;
+    }
+
+    .admin-container {
+        padding: 1.25rem 1rem;
+    }
+
     .form-meta,
     .admin-header {
         display: flex;
@@ -266,6 +308,12 @@ button:disabled {
 
     .secondary-button {
         width: 100%;
+    }
+
+    .message-item {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.5rem;
+        padding: 1rem;
     }
 
     h1.page-title {

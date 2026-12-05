@@ -1,7 +1,7 @@
+import hashlib
 import hmac
 import os
 import secrets
-import time
 
 from flask import Flask, abort, jsonify, redirect, render_template, request, session, url_for
 from supabase import create_client
@@ -81,28 +81,55 @@ def validate_csrf():
         abort(400, description="Invalid CSRF token")
 
 
-def get_login_state():
-    now = int(time.time())
-    state = session.get("login_rate_limit", {"count": 0, "first_attempt": now})
-    elapsed = now - state.get("first_attempt", now)
-    if elapsed > LOGIN_WINDOW_SECONDS:
-        state = {"count": 0, "first_attempt": now}
-    return state
+def get_login_client_key():
+    if os.environ.get("VERCEL") == "1":
+        client_ip = request.headers.get("x-forwarded-for", "").split(",", 1)[0].strip()
+    else:
+        client_ip = request.remote_addr or ""
+
+    if not client_ip:
+        raise RuntimeError("Unable to determine client address for login rate limiting")
+
+    return hmac.new(
+        SECRET_KEY.encode("utf-8"),
+        client_ip.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
 
 
-def record_failed_login():
-    state = get_login_state()
-    state["count"] += 1
-    session["login_rate_limit"] = state
+def is_login_blocked(client_key):
+    response = supabase.rpc(
+        "is_admin_login_blocked",
+        {
+            "p_client_key": client_key,
+            "p_max_attempts": MAX_LOGIN_ATTEMPTS,
+            "p_window_seconds": LOGIN_WINDOW_SECONDS,
+        },
+    ).execute()
+    if not isinstance(response.data, bool):
+        raise RuntimeError("Unexpected response from login rate-limit service")
+    return response.data
 
 
-def clear_failed_logins():
-    session.pop("login_rate_limit", None)
+def record_failed_login(client_key):
+    response = supabase.rpc(
+        "record_admin_login_failure",
+        {
+            "p_client_key": client_key,
+            "p_max_attempts": MAX_LOGIN_ATTEMPTS,
+            "p_window_seconds": LOGIN_WINDOW_SECONDS,
+        },
+    ).execute()
+    if not isinstance(response.data, bool):
+        raise RuntimeError("Unexpected response from login rate-limit service")
+    return response.data
 
 
-def is_login_blocked():
-    state = get_login_state()
-    return state["count"] >= MAX_LOGIN_ATTEMPTS
+def clear_failed_logins(client_key):
+    supabase.rpc(
+        "clear_admin_login_attempts",
+        {"p_client_key": client_key},
+    ).execute()
 
 
 @app.errorhandler(400)
@@ -154,8 +181,20 @@ def send_message():
 def view_messages():
     if not session.get("admin_logged_in"):
         error = None
-        if is_login_blocked():
-            error = "Too many failed attempts. Wait ka few minutes tapos try mo ulit."
+        if supabase is None:
+            return render_template(
+                "login.html",
+                error="Admin login is temporarily unavailable.",
+            ), 503
+        try:
+            if is_login_blocked(get_login_client_key()):
+                error = "Too many failed attempts. Wait ka few minutes tapos try mo ulit."
+        except Exception:
+            app.logger.exception("Failed to check admin login rate limit")
+            return render_template(
+                "login.html",
+                error="Admin login is temporarily unavailable.",
+            ), 503
         return render_template("login.html", error=error)
 
     if supabase is None:
@@ -179,6 +218,13 @@ def view_messages():
 def admin_login():
     validate_csrf()
 
+    if supabase is None:
+        app.logger.error("Admin login attempted without database configuration")
+        return render_template(
+            "login.html",
+            error="Admin login is temporarily unavailable.",
+        ), 503
+
     if not ADMIN_PASSWORD:
         app.logger.error("Admin login attempted without ADMIN_PASSWORD or SECRET_KEY configured")
         return render_template(
@@ -186,7 +232,17 @@ def admin_login():
             error="Admin access is not configured. Set ADMIN_PASSWORD in Vercel.",
         ), 503
 
-    if is_login_blocked():
+    try:
+        client_key = get_login_client_key()
+        login_blocked = is_login_blocked(client_key)
+    except Exception:
+        app.logger.exception("Failed to check admin login rate limit")
+        return render_template(
+            "login.html",
+            error="Admin login is temporarily unavailable.",
+        ), 503
+
+    if login_blocked:
         return render_template(
             "login.html",
             error="Too many failed attempts. Please wait a few minutes and try again.",
@@ -194,13 +250,35 @@ def admin_login():
 
     password = request.form.get("password", "")
     if hmac.compare_digest(password, ADMIN_PASSWORD):
+        try:
+            clear_failed_logins(client_key)
+        except Exception:
+            app.logger.exception("Failed to clear admin login rate limit")
+            return render_template(
+                "login.html",
+                error="Admin login is temporarily unavailable.",
+            ), 503
+
         session.clear()
         session["_csrf_token"] = secrets.token_urlsafe(32)
         session["admin_logged_in"] = True
-        clear_failed_logins()
         return redirect(url_for("view_messages"))
 
-    record_failed_login()
+    try:
+        attempt_allowed = record_failed_login(client_key)
+    except Exception:
+        app.logger.exception("Failed to record admin login failure")
+        return render_template(
+            "login.html",
+            error="Admin login is temporarily unavailable.",
+        ), 503
+
+    if not attempt_allowed:
+        return render_template(
+            "login.html",
+            error="Too many failed attempts. Please wait a few minutes and try again.",
+        ), 429
+
     return render_template("login.html", error="Incorrect password."), 401
 
 

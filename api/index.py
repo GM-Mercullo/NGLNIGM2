@@ -217,7 +217,7 @@ def view_messages():
 
     if supabase is None:
         app.logger.error("Admin view attempted without database configuration")
-        return render_template("admin.html", messages=[], error="Database is not configured.")
+        return render_template("admin.html", messages=[], unread_count=0, error="Database is not configured.")
 
     try:
         response = (
@@ -226,10 +226,33 @@ def view_messages():
             .order("created_at", desc=True)
             .execute()
         )
-        return render_template("admin.html", messages=response.data or [], error=None)
+        messages = response.data or []
+        unread_count = sum(not message.get("is_read", False) for message in messages)
+        error = "Could not mark message as read." if request.args.get("mark_read") == "failed" else None
+        return render_template("admin.html", messages=messages, unread_count=unread_count, error=error)
     except Exception:
         app.logger.exception("Failed to load anonymous messages")
-        return render_template("admin.html", messages=[], error="Could not load messages right now."), 500
+        return render_template("admin.html", messages=[], unread_count=0, error="Could not load messages right now."), 500
+
+
+@app.route("/admin-mark-read", methods=["POST"])
+def mark_message_read():
+    validate_csrf()
+    if not session.get("admin_logged_in"):
+        abort(403)
+    if supabase is None:
+        return redirect(url_for("view_messages", mark_read="failed"))
+
+    message_id = (request.form.get("message_id") or "").strip()
+    if not message_id:
+        abort(400, description="Missing message ID")
+
+    try:
+        supabase.table("anonymous_messages").update({"is_read": True}).eq("id", message_id).execute()
+        return redirect(url_for("view_messages"))
+    except Exception:
+        app.logger.exception("Failed to mark anonymous message as read")
+        return redirect(url_for("view_messages", mark_read="failed"))
 
 
 @app.route("/admin-login", methods=["POST"])

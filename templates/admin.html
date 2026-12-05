@@ -2,37 +2,168 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Inbox</title>
+    <title>Your inbox</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body class="admin-page">
-    <main class="container admin-container">
-        <div class="admin-header">
-            <h1>Inbox</h1>
-
-            <form method="post" action="{{ url_for('admin_logout') }}" class="admin-actions">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button type="submit" class="secondary-button">Logout</button>
-            </form>
-        </div>
+    <main class="admin-container">
+        <header class="admin-header">
+            <div>
+                <h1>Your inbox</h1>
+                <p class="admin-subtitle">Anonymous messages sent to your link</p>
+            </div>
+            <div class="admin-header-actions">
+                <button type="button" class="copy-link-button" id="copyLinkButton" data-link="{{ request.url_root }}">Copy my link</button>
+                <form method="post" action="{{ url_for('admin_logout') }}" class="admin-actions">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="secondary-button">Sign out</button>
+                </form>
+            </div>
+        </header>
 
         {% if error %}
         <p class="error-message">{{ error }}</p>
         {% endif %}
 
-        <section class="message-list" aria-label="Messages">
-            {% if messages %}
+        <section class="inbox-overview" aria-label="Inbox overview">
+            <div class="message-total">
+                <span class="overview-label">Total messages</span>
+                <strong id="totalMessages">{{ messages|length }}</strong>
+            </div>
+            <div class="message-total unread-total">
+                <span class="overview-label">Unread</span>
+                <strong id="unreadMessages">{{ unread_count }}</strong>
+            </div>
+            <label class="message-search-wrap">
+                <span class="visually-hidden">Search messages</span>
+                <input id="messageSearch" class="message-search" type="search" placeholder="Search messages">
+            </label>
+        </section>
+
+        <section class="inbox-messages" aria-labelledby="recentMessagesHeading">
+            <div class="message-section-header">
+                <h2 id="recentMessagesHeading">Recent messages</h2>
+                <label class="sort-label">
+                    <span class="visually-hidden">Filter messages</span>
+                    <select id="messageFilter" class="message-sort">
+                        <option value="all">All messages</option>
+                        <option value="unread">Unread</option>
+                        <option value="read">Read</option>
+                    </select>
+                </label>
+            </div>
+
+            <div class="message-list" id="messageList">
                 {% for msg in messages %}
-                <div class="message-item">
-                    <time class="message-meta" datetime="{{ msg.get('created_at', '') }}">{{ msg.get('created_at', '')|inbox_timestamp }}</time>
+                <article class="message-item{% if not msg.get('is_read', false) %} is-unread{% endif %}" data-message-card data-read="{{ 'true' if msg.get('is_read', false) else 'false' }}">
+                    <div class="message-card-meta">
+                        <div class="message-status-time">
+                            {% if not msg.get('is_read', false) %}<span class="unread-badge">New</span>{% endif %}
+                            <time class="message-meta" datetime="{{ msg.get('created_at', '') }}">{{ msg.get('created_at', '')|inbox_timestamp }}</time>
+                        </div>
+                        {% if not msg.get('is_read', false) %}
+                        <form method="post" action="{{ url_for('mark_message_read') }}" class="mark-read-form">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <input type="hidden" name="message_id" value="{{ msg.get('id', '') }}">
+                            <button type="submit" class="mark-read-button">Mark read</button>
+                        </form>
+                        {% endif %}
+                    </div>
                     <p class="message-content">{{ msg.get('content', '') }}</p>
-                </div>
+                </article>
+                {% else %}
+                <p class="no-messages" id="emptyInbox">No messages.</p>
                 {% endfor %}
-            {% else %}
-                <p class="no-messages">No messages.</p>
+            </div>
+
+            <p class="no-messages no-search-results" id="noSearchResults" hidden>No matching messages.</p>
+
+            {% if messages %}
+            <footer class="inbox-footer">
+                <p class="message-range" id="messageRange"></p>
+                <nav class="pagination" aria-label="Message pages">
+                    <button type="button" id="previousPage" aria-label="Previous page">←</button>
+                    <span id="pageNumbers"></span>
+                    <button type="button" id="nextPage" aria-label="Next page">→</button>
+                </nav>
+            </footer>
             {% endif %}
         </section>
     </main>
+
+    <script>
+        (() => {
+            const pageSize = 10;
+            const cards = Array.from(document.querySelectorAll("[data-message-card]"));
+            const search = document.getElementById("messageSearch");
+            const filter = document.getElementById("messageFilter");
+            const range = document.getElementById("messageRange");
+            const pageNumbers = document.getElementById("pageNumbers");
+            const previous = document.getElementById("previousPage");
+            const next = document.getElementById("nextPage");
+            const noResults = document.getElementById("noSearchResults");
+            const copyButton = document.getElementById("copyLinkButton");
+            let currentPage = 1;
+
+            function renderMessages() {
+                const query = search.value.trim().toLocaleLowerCase();
+                const filtered = cards.filter((card) => {
+                    const matchesQuery = card.textContent.toLocaleLowerCase().includes(query);
+                    const matchesFilter = filter.value === "all" || card.dataset.read === (filter.value === "read" ? "true" : "false");
+                    return matchesQuery && matchesFilter;
+                });
+
+                const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+                currentPage = Math.min(currentPage, pageCount);
+                const start = (currentPage - 1) * pageSize;
+                const visible = new Set(filtered.slice(start, start + pageSize));
+
+                cards.forEach((card) => {
+                    card.hidden = !visible.has(card);
+                });
+
+                noResults.hidden = filtered.length > 0 || cards.length === 0;
+                if (range) {
+                    range.textContent = filtered.length
+                        ? `Showing ${start + 1}–${Math.min(start + pageSize, filtered.length)} of ${filtered.length} messages`
+                        : "Showing 0 messages";
+                }
+                if (pageNumbers) {
+                    pageNumbers.textContent = `${currentPage} / ${pageCount}`;
+                    previous.disabled = currentPage === 1;
+                    next.disabled = currentPage === pageCount;
+                }
+            }
+
+            search?.addEventListener("input", () => {
+                currentPage = 1;
+                renderMessages();
+            });
+            filter?.addEventListener("change", () => {
+                currentPage = 1;
+                renderMessages();
+            });
+            previous?.addEventListener("click", () => {
+                currentPage -= 1;
+                renderMessages();
+            });
+            next?.addEventListener("click", () => {
+                currentPage += 1;
+                renderMessages();
+            });
+            copyButton?.addEventListener("click", async () => {
+                try {
+                    await navigator.clipboard.writeText(copyButton.dataset.link);
+                    copyButton.textContent = "Copied";
+                    window.setTimeout(() => { copyButton.textContent = "Copy my link"; }, 1600);
+                } catch (_error) {
+                    copyButton.textContent = copyButton.dataset.link;
+                }
+            });
+
+            renderMessages();
+        })();
+    </script>
 </body>
 </html>

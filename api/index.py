@@ -248,7 +248,7 @@ def mark_message_read():
         abort(400, description="Missing message ID")
 
     try:
-        supabase.table("anonymous_messages").update({"is_read": True}).eq("id", message_id).execute()
+        supabase.table("anonymous_messages").update({"is_read": True}).eq("message_id", message_id).execute()
         return redirect(url_for("view_messages"))
     except Exception:
         app.logger.exception("Failed to mark anonymous message as read")

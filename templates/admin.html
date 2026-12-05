@@ -57,20 +57,20 @@
             <div class="message-list" id="messageList">
                 {% for msg in messages %}
                 <article class="message-item{% if not msg.get('is_read', false) %} is-unread{% endif %}" data-message-card data-read="{{ 'true' if msg.get('is_read', false) else 'false' }}">
-                    <div class="message-card-meta">
-                        <div class="message-status-time">
+                    <button type="button" class="message-open" data-open-message data-message="{{ msg.get('content', '') }}" data-timestamp="{{ msg.get('created_at', '')|inbox_timestamp }}" data-datetime="{{ msg.get('created_at', '') }}">
+                        <span class="message-status-time">
                             {% if not msg.get('is_read', false) %}<span class="unread-badge">New</span>{% endif %}
                             <time class="message-meta" datetime="{{ msg.get('created_at', '') }}">{{ msg.get('created_at', '')|inbox_timestamp }}</time>
-                        </div>
-                        {% if not msg.get('is_read', false) %}
+                        </span>
+                        <span class="message-content">{{ msg.get('content', '') }}</span>
+                    </button>
+                    {% if not msg.get('is_read', false) %}
                         <form method="post" action="{{ url_for('mark_message_read') }}" class="mark-read-form">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                            <input type="hidden" name="message_id" value="{{ msg.get('id', '') }}">
+                            <input type="hidden" name="message_id" value="{{ msg.get('message_id', '') }}">
                             <button type="submit" class="mark-read-button">Mark read</button>
                         </form>
-                        {% endif %}
-                    </div>
-                    <p class="message-content">{{ msg.get('content', '') }}</p>
+                    {% endif %}
                 </article>
                 {% else %}
                 <p class="no-messages" id="emptyInbox">No messages.</p>
@@ -92,6 +92,14 @@
         </section>
     </main>
 
+    <dialog class="message-dialog" id="messageDialog" aria-label="Selected message">
+        <div class="dialog-header">
+            <time class="message-meta" id="dialogTimestamp"></time>
+            <button type="button" class="dialog-close" id="closeMessageDialog">Close</button>
+        </div>
+        <p class="dialog-message" id="dialogMessage"></p>
+    </dialog>
+
     <script>
         (() => {
             const pageSize = 10;
@@ -104,6 +112,9 @@
             const next = document.getElementById("nextPage");
             const noResults = document.getElementById("noSearchResults");
             const copyButton = document.getElementById("copyLinkButton");
+            const messageDialog = document.getElementById("messageDialog");
+            const dialogTimestamp = document.getElementById("dialogTimestamp");
+            const dialogMessage = document.getElementById("dialogMessage");
             let currentPage = 1;
 
             function renderMessages() {
@@ -151,6 +162,17 @@
             next?.addEventListener("click", () => {
                 currentPage += 1;
                 renderMessages();
+            });
+            document.querySelectorAll("[data-open-message]").forEach((button) => {
+                button.addEventListener("click", () => {
+                    dialogTimestamp.textContent = button.dataset.timestamp;
+                    dialogTimestamp.dateTime = button.dataset.datetime;
+                    dialogMessage.textContent = button.dataset.message;
+                    messageDialog.showModal();
+                });
+            });
+            document.getElementById("closeMessageDialog")?.addEventListener("click", () => {
+                messageDialog.close();
             });
             copyButton?.addEventListener("click", async () => {
                 try {

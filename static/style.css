@@ -385,9 +385,10 @@ button:disabled {
 }
 
 .message-item {
-    display: flex;
-    flex-direction: column;
-    gap: 0.6rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 1rem;
     padding: 1.35rem 1.55rem;
     box-shadow: 0 12px 28px rgba(29, 78, 216, 0.08);
     transition: transform 0.15s ease, box-shadow 0.2s ease;
@@ -398,6 +399,27 @@ button:disabled {
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
+}
+
+.message-open {
+    display: grid;
+    width: 100%;
+    gap: 0.6rem;
+    padding: 0;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+}
+
+.message-open:hover,
+.message-open:focus-visible {
+    background: transparent;
+    transform: none;
+}
+
+.message-open:focus-visible {
+    outline: 3px solid rgba(29, 78, 216, 0.35);
+    outline-offset: 5px;
 }
 
 .message-status-time {
@@ -457,9 +479,58 @@ button:disabled {
 }
 
 .message-content {
+    display: block;
     color: var(--text);
     font-size: 1.08rem;
     line-height: 1.55;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.message-dialog {
+    width: min(680px, calc(100% - 2rem));
+    max-height: min(80vh, 720px);
+    margin: auto;
+    padding: clamp(1.5rem, 4vw, 3rem);
+    overflow: auto;
+    border: 1px solid rgba(255, 255, 255, 0.84);
+    border-radius: 24px;
+    background: #f8fbff;
+    color: var(--text);
+    box-shadow: 0 28px 80px rgba(15, 23, 42, 0.3);
+}
+
+.message-dialog::backdrop {
+    background: linear-gradient(135deg, var(--bg-start), var(--bg-end));
+}
+
+.dialog-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 2rem;
+}
+
+.dialog-close {
+    width: auto;
+    padding: 0.65rem 1rem;
+    border: 1px solid rgba(29, 78, 216, 0.12);
+    border-radius: 12px;
+    background: rgba(29, 78, 216, 0.08);
+    color: var(--primary);
+}
+
+.dialog-close:hover,
+.dialog-close:focus-visible {
+    background: var(--primary);
+    color: #fff;
+}
+
+.dialog-message {
+    color: var(--text);
+    font-size: clamp(1.2rem, 3vw, 1.7rem);
+    line-height: 1.65;
     overflow-wrap: anywhere;
     white-space: pre-wrap;
 }
@@ -597,6 +668,7 @@ button:disabled {
     }
 
     .message-item {
+        grid-template-columns: minmax(0, 1fr);
         padding: 1.1rem;
     }
 
@@ -613,6 +685,20 @@ button:disabled {
     .mark-read-button {
         min-height: 36px;
         padding: 0.45rem 0.7rem;
+    }
+
+    .mark-read-form {
+        justify-self: start;
+    }
+
+    .message-dialog {
+        max-height: 90vh;
+        padding: 1.25rem;
+        border-radius: 20px;
+    }
+
+    .dialog-header {
+        margin-bottom: 1.25rem;
     }
 
     .inbox-footer {
